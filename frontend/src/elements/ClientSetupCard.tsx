@@ -1,11 +1,11 @@
 import { faTerminal } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
-import Code from '@/elements/Code.tsx';
-import SegmentedControl from '@/elements/SegmentedControl.tsx';
-import Stack from '@/elements/Stack.tsx';
-import Text from '@/elements/Text.tsx';
-import TitleCard from '@/elements/TitleCard.tsx';
+import Code from '@/elements/typography/Code.tsx';
+import SegmentedControl from '@/elements/layout/SegmentedControl.tsx';
+import Stack from '@/elements/layout/Stack.tsx';
+import Text from '@/elements/typography/Text.tsx';
+import TitleCard from '@/elements/data-display/TitleCard.tsx';
 import { type Branding, CLIENTS, type Client, snippet } from '../lib/clients.ts';
 import { useExtTranslations } from '../translations.ts';
 import CopyAction from './CopyAction.tsx';

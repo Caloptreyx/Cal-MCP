@@ -1,8 +1,8 @@
 import { faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { CopyButton } from '@mantine/core';
-import ActionIcon from '@/elements/ActionIcon.tsx';
-import Tooltip from '@/elements/Tooltip.tsx';
+import ActionIcon from '@/elements/buttons/ActionIcon.tsx';
+import Tooltip from '@/elements/overlays/Tooltip.tsx';
 import { useExtTranslations } from '../translations.ts';
 
 export default function CopyAction({ value }: { value: string }) {

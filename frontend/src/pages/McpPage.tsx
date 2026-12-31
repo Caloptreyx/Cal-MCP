@@ -6,7 +6,7 @@ import AccountContentContainer from '@/elements/containers/AccountContentContain
 import Alert from '@/elements/feedback/Alert.tsx';
 import ErrorState from '@/elements/feedback/ErrorState.tsx';
 import Spinner from '@/elements/feedback/Spinner.tsx';
-import Stack from '@/elements/Stack.tsx';
+import Stack from '@/elements/layout/Stack.tsx';
 import getBranding from '../api/getBranding.ts';
 import ClientSetupCard from '../elements/ClientSetupCard.tsx';
 import ConnectedClientsCard from '../elements/ConnectedClientsCard.tsx';
