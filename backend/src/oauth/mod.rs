@@ -86,6 +86,91 @@ pub fn grant_user_permissions<'a>(all: impl IntoIterator<Item = &'a String>) -> 
     permissions
 }
 
+fn sorted_known<'a>(
+    selected: impl IntoIterator<Item = &'a str>,
+    known: &std::collections::HashSet<String>,
+) -> Vec<String> {
+    let mut permissions: Vec<String> = selected
+        .into_iter()
+        .filter(|permission| known.contains(*permission))
+        .map(str::to_string)
+        .collect();
+    permissions.sort_unstable();
+    permissions.dedup();
+    permissions
+}
+
+/// The specific user, admin and server permissions selected on the consent page. `None` on a
+/// code/grant means it predates fine-grained selection and gets the preset defaults.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionSelection {
+    #[serde(default)]
+    pub user_permissions: Vec<String>,
+    #[serde(default)]
+    pub admin_permissions: Vec<String>,
+    #[serde(default)]
+    pub server_permissions: Vec<String>,
+}
+
+impl PermissionSelection {
+    /// Everything the given scope can hold: every non-credential user permission, every server
+    /// permission, and admin permissions only for a full-access grant by an admin.
+    pub fn defaults(scope: Scope, allow_admin: bool) -> Self {
+        let user_permissions =
+            grant_user_permissions(shared::permissions::get_user_permissions().list());
+        let mut server_permissions: Vec<String> =
+            shared::permissions::get_server_permissions().list().iter().cloned().collect();
+        server_permissions.sort_unstable();
+
+        let mut admin_permissions: Vec<String> = if allow_admin && !scope.access().client_only {
+            shared::permissions::get_admin_permissions().list().iter().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        admin_permissions.sort_unstable();
+
+        Self {
+            user_permissions,
+            admin_permissions,
+            server_permissions,
+        }
+    }
+
+    /// Keeps only permissions this panel defines (and this grant is allowed to hold), sorting and
+    /// removing duplicates. Credential management and admin permissions outside a full-access
+    /// admin grant are never kept.
+    pub fn sanitize(self, scope: Scope, allow_admin: bool) -> Self {
+        let user_permissions = sorted_known(
+            self.user_permissions.iter().map(String::as_str),
+            shared::permissions::get_user_permissions().list(),
+        )
+        .into_iter()
+        .filter(|permission| !CREDENTIAL_PERMISSIONS.contains(&permission.as_str()))
+        .collect();
+
+        let admin_permissions = if allow_admin && !scope.access().client_only {
+            sorted_known(
+                self.admin_permissions.iter().map(String::as_str),
+                shared::permissions::get_admin_permissions().list(),
+            )
+        } else {
+            Vec::new()
+        };
+
+        let server_permissions = sorted_known(
+            self.server_permissions.iter().map(String::as_str),
+            shared::permissions::get_server_permissions().list(),
+        );
+
+        Self {
+            user_permissions,
+            admin_permissions,
+            server_permissions,
+        }
+    }
+}
+
 /// What a grant allows, from narrowest to broadest. A broader scope includes the narrower ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

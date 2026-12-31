@@ -1,5 +1,5 @@
 use super::{
-    ISSUER_PATH, MCP_PATH, Scope, Urls,
+    ISSUER_PATH, MCP_PATH, PermissionSelection, Scope, Urls,
     flow::{self, ApproveError, AuthorizeError, OAuthError},
     gate,
     params::{self, Params},
@@ -23,6 +23,8 @@ use shared::{
     models::user_activity::GetUserActivityLogger,
     response::{ApiResponse, ApiResponseResult},
 };
+#[cfg(panel_1_3_plus)]
+use shared::models::user_session::UserSessionReauthenticationLevel;
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
 
@@ -318,6 +320,35 @@ fn fatal(message: String) -> ApiResponse {
     ApiResponse::error(message).with_status(StatusCode::BAD_REQUEST)
 }
 
+fn is_admin(user: &shared::models::user::User) -> bool {
+    user.admin
+        || user
+            .role
+            .as_ref()
+            .is_some_and(|role| !role.admin_permissions.is_empty())
+}
+
+fn grantable_permissions(admin: bool) -> Value {
+    let mut user: Vec<String> =
+        super::grant_user_permissions(shared::permissions::get_user_permissions().list());
+    user.sort_unstable();
+    let mut admin_permissions: Vec<String> = if admin {
+        shared::permissions::get_admin_permissions().list().iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    admin_permissions.sort_unstable();
+    let mut server: Vec<String> =
+        shared::permissions::get_server_permissions().list().iter().cloned().collect();
+    server.sort_unstable();
+
+    json!({
+        "user_permissions": user,
+        "admin_permissions": admin_permissions,
+        "server_permissions": server,
+    })
+}
+
 async fn consent(
     state: GetState,
     auth: GetAuthMethod,
@@ -332,11 +363,7 @@ async fn consent(
 
     match flow::authorize_request(&store, &urls, query.as_deref().unwrap_or_default()).await {
         Ok(request) => {
-            let admin = user.admin
-                || user
-                    .role
-                    .as_ref()
-                    .is_some_and(|role| !role.admin_permissions.is_empty());
+            let admin = is_admin(&user);
 
             ApiResponse::new_serialized(json!({
                 "redirect": null,
@@ -347,6 +374,7 @@ async fn consent(
                     "loopback": validate::is_loopback_redirect(&request.redirect_uri),
                     "requested_scope": request.requested,
                     "admin": admin,
+                    "grantable_permissions": grantable_permissions(admin),
                 },
             }))
             .ok()
@@ -364,6 +392,8 @@ struct Decision {
     query: String,
     approve: bool,
     scope: Option<Scope>,
+    /// The specific permissions selected on the consent page; omitted means preset defaults.
+    permissions: Option<PermissionSelection>,
 }
 
 async fn decide(
@@ -395,12 +425,29 @@ async fn decide(
             .ok();
     }
 
-    // Every grant is a panel API key, so the same right applies.
+    // Every grant is a panel API key, so the same right applies. Panel 1.3.0 also has an
+    // identity confirmation window, like creating an API key; older panels have no such
+    // check to call, so the approval proceeds directly there.
     permissions.has_user_permission("api-keys.create")?;
+    #[cfg(panel_1_3_plus)]
+    permissions
+        .require_reauthentication(&state, UserSessionReauthenticationLevel::Any)
+        .await?;
 
     let scope = decision.scope.unwrap_or(request.requested);
-    let redirect = match flow::approve(&store, &urls, &request, user.uuid, scope, chrono::Utc::now())
-        .await
+    let permissions = decision
+        .permissions
+        .map(|permissions| permissions.sanitize(scope, is_admin(&user)));
+    let redirect = match flow::approve_with_permissions(
+        &store,
+        &urls,
+        &request,
+        user.uuid,
+        scope,
+        permissions.clone(),
+        chrono::Utc::now(),
+    )
+    .await
     {
         Ok(redirect) => redirect,
         Err(ApproveError::TooManyGrants) => {
@@ -425,6 +472,7 @@ async fn decide(
                 "client": request.client.name,
                 "redirect_uri": request.redirect_uri,
                 "scope": scope,
+                "permissions": permissions,
             }),
         )
         .await;

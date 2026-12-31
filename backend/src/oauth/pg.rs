@@ -2,7 +2,7 @@
 //! parameters; tables are created by `migrations/`.
 
 use super::{
-    Scope,
+    PermissionSelection, Scope,
     store::{
         AuthMethod, Client, Code, CodeOutcome, Grant, GrantSummary, NewGrant, RefreshOutcome,
         Store, Token,
@@ -42,6 +42,22 @@ fn scope(row: &PgRow) -> Result<Scope, anyhow::Error> {
     Scope::parse(&value).ok_or_else(|| anyhow::anyhow!("unknown OAuth scope {value} in the database"))
 }
 
+fn optional_permissions(row: &PgRow) -> Result<Option<PermissionSelection>, anyhow::Error> {
+    let user: Option<Vec<String>> = row.try_get("user_permissions")?;
+    let admin: Option<Vec<String>> = row.try_get("admin_permissions")?;
+    let server: Option<Vec<String>> = row.try_get("server_permissions")?;
+
+    if user.is_none() && admin.is_none() && server.is_none() {
+        return Ok(None);
+    }
+
+    Ok(Some(PermissionSelection {
+        user_permissions: user.unwrap_or_default(),
+        admin_permissions: admin.unwrap_or_default(),
+        server_permissions: server.unwrap_or_default(),
+    }))
+}
+
 fn grant(row: &PgRow) -> Result<Grant, anyhow::Error> {
     Ok(Grant {
         uuid: row.try_get("uuid")?,
@@ -51,13 +67,6 @@ fn grant(row: &PgRow) -> Result<Grant, anyhow::Error> {
         scope: scope(row)?,
         resource: row.try_get("resource")?,
     })
-}
-
-/// Every permission of one kind the panel and its extensions currently define.
-fn all_permissions(list: &std::collections::HashSet<String>) -> Vec<CompactString> {
-    let mut permissions: Vec<CompactString> = list.iter().map(CompactString::from).collect();
-    permissions.sort_unstable();
-    permissions
 }
 
 /// The panel API key name: unique per user, at most 31 characters.
@@ -149,11 +158,17 @@ impl Store for PgStore {
     }
 
     async fn insert_code(&self, code: &Code) -> Result<(), anyhow::Error> {
+        let permissions = code.permissions.as_ref();
+        let user_permissions = permissions.map(|p| p.user_permissions.clone());
+        let admin_permissions = permissions.map(|p| p.admin_permissions.clone());
+        let server_permissions = permissions.map(|p| p.server_permissions.clone());
+
         sqlx::query(
             "INSERT INTO dev_caloptreyx_calmcp_oauth_codes
                 (digest, client_uuid, user_uuid, redirect_uri, redirect_uri_explicit,
-                code_challenge, scope, expires)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                code_challenge, scope, user_permissions, admin_permissions, server_permissions,
+                expires)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(&code.digest)
         .bind(code.client_uuid)
@@ -162,6 +177,9 @@ impl Store for PgStore {
         .bind(code.redirect_uri_explicit)
         .bind(&code.code_challenge)
         .bind(code.scope.as_str())
+        .bind(user_permissions)
+        .bind(admin_permissions)
+        .bind(server_permissions)
         .bind(code.expires)
         .execute(self.pool())
         .await?;
@@ -178,7 +196,8 @@ impl Store for PgStore {
             "UPDATE dev_caloptreyx_calmcp_oauth_codes SET used = true
             WHERE digest = $1 AND NOT used AND expires > $2
             RETURNING client_uuid, user_uuid, redirect_uri, redirect_uri_explicit,
-                code_challenge, scope, expires",
+                code_challenge, scope, user_permissions, admin_permissions, server_permissions,
+                expires",
         )
         .bind(digest)
         .bind(now)
@@ -194,6 +213,7 @@ impl Store for PgStore {
                 redirect_uri_explicit: row.try_get("redirect_uri_explicit")?,
                 code_challenge: row.try_get("code_challenge")?,
                 scope: scope(&row)?,
+                permissions: optional_permissions(&row)?,
                 expires: row.try_get("expires")?,
             }));
         }
@@ -212,21 +232,31 @@ impl Store for PgStore {
     }
 
     async fn create_grant(&self, new: &NewGrant) -> Result<Grant, anyhow::Error> {
-        // No credential management: see `CREDENTIAL_PERMISSIONS`.
-        let user_permissions: Vec<CompactString> = super::grant_user_permissions(
-            shared::permissions::get_user_permissions().list(),
-        )
-        .into_iter()
-        .map(CompactString::from)
-        .collect();
-        let server_permissions =
-            all_permissions(shared::permissions::get_server_permissions().list());
-        // Client-only grants get no admin permissions, so the panel itself refuses /api/admin.
-        let admin_permissions = if new.scope.access().client_only {
-            Vec::new()
-        } else {
-            all_permissions(shared::permissions::get_admin_permissions().list())
+        // No credential management: see `CREDENTIAL_PERMISSIONS`. Codes without a selection
+        // predate fine-grained permissions and get the preset defaults.
+        let allow_admin = !new.scope.access().client_only;
+        let selection = match &new.permissions {
+            Some(permissions) => permissions.clone().sanitize(new.scope, allow_admin),
+            None => PermissionSelection::defaults(new.scope, allow_admin),
         };
+        let user_permissions: Vec<CompactString> = selection
+            .user_permissions
+            .iter()
+            .cloned()
+            .map(CompactString::from)
+            .collect();
+        let admin_permissions: Vec<CompactString> = selection
+            .admin_permissions
+            .iter()
+            .cloned()
+            .map(CompactString::from)
+            .collect();
+        let server_permissions: Vec<CompactString> = selection
+            .server_permissions
+            .iter()
+            .cloned()
+            .map(CompactString::from)
+            .collect();
 
         let mut transaction = self.pool().begin().await?;
 
@@ -242,8 +272,9 @@ impl Store for PgStore {
 
         sqlx::query(
             "INSERT INTO dev_caloptreyx_calmcp_oauth_grants
-                (uuid, client_uuid, user_uuid, api_key_uuid, scope, resource)
-            VALUES ($1, $2, $3, $4, $5, $6)",
+                (uuid, client_uuid, user_uuid, api_key_uuid, scope, resource,
+                user_permissions, admin_permissions, server_permissions)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(new.uuid)
         .bind(new.client_uuid)
@@ -251,6 +282,9 @@ impl Store for PgStore {
         .bind(api_key.uuid)
         .bind(new.scope.as_str())
         .bind(&new.resource)
+        .bind(&selection.user_permissions)
+        .bind(&selection.admin_permissions)
+        .bind(&selection.server_permissions)
         .execute(&mut *transaction)
         .await?;
 

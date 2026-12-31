@@ -63,6 +63,16 @@ const translations = defineTranslations({
       scope: 'Access',
       apiKey:
         'This adds an API key starting with "MCP" to your account. It cannot manage your API keys, SSH keys, security keys, sessions, email, password or two-factor setup. Disconnect the client at any time under Account > MCP.',
+      permissions: 'Specific permissions',
+      permissionsDescription:
+        'Start from the preset, then choose exactly what {client} may do. Switching the preset resets these.',
+      customize: 'Customize permissions',
+      hidePermissions: 'Hide permissions',
+      userPermissions: 'User permissions',
+      serverPermissions: 'Server permissions',
+      adminPermissions: 'Admin permissions',
+      adminNeedsFull: 'Admin permissions can be chosen with Full access.',
+      permissionsError: 'Could not load the permission list',
       approve: 'Approve',
       deny: 'Deny',
       error: 'This request cannot be completed',
