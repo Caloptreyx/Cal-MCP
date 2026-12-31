@@ -19,7 +19,7 @@ limits.
 
 ## Requirements
 
-Calagopus Panel 1.3.0 or newer.
+Calagopus Panel 1.2.10 or newer. Panel 1.3.0 adds identity confirmation when approving a client.
 
 ## Install
 
@@ -39,7 +39,7 @@ https://your-panel.com/api/client/extensions/dev.caloptreyx.calmcp/mcp
 ### Web connectors (Claude.ai, ChatGPT): OAuth
 
 1. Add the endpoint as a custom connector (Claude: **Settings → Connectors**; ChatGPT: **Settings → Connectors**).
-2. The client opens the panel. Sign in if asked, pick the access and approve. Like creating an API key, approving asks you to confirm it's you first; the confirmation lasts for the panel's reauthentication window and shows in the sidebar.
+2. The client opens the panel. Sign in if asked, pick the access and approve. On panel 1.3.0, approving also asks you to confirm it's you first, like creating an API key; the confirmation lasts for the panel's reauthentication window and shows in the sidebar.
 
 | Access | Allows |
 | --- | --- |
@@ -135,7 +135,7 @@ Two limits keep an assistant from doing more than you want:
 - Every call runs as a panel API key, so the panel's own permission checks, rate limits and activity log apply. Browser sessions and impersonation (the `Calagopus-User` header) are refused.
 - An approved OAuth connection is backed by an API key the extension creates for you, named `MCP <client> <id>`, with your permissions narrowed to the chosen access and without credential management (see above). Its secret is never stored or shown. Deleting that key under **Account → API Keys** disconnects the client too, and allowed IPs you set on it apply to the connection.
 - OAuth tokens, codes and client secrets are stored as SHA-256 digests. Access tokens last an hour and refresh tokens 30 days. Each refresh replaces the refresh token, and a reused refresh token or authorization code disconnects the client. Authorization codes live two minutes and work once.
-- Redirect URIs must match a registered one exactly and use https, http on localhost, or an app scheme such as `cursor://`. Approving a client needs a signed-in browser session on the panel's own origin that has confirmed it's you (the same identity check as creating an API key); API keys, OAuth tokens and impersonating admins cannot approve or manage connections, and the approval page refuses to work inside a frame. Each user can connect up to 25 clients.
+- Redirect URIs must match a registered one exactly and use https, http on localhost, or an app scheme such as `cursor://`. Approving a client needs a signed-in browser session on the panel's own origin (on panel 1.3.0 it also has to have confirmed it's you, the same identity check as creating an API key); API keys, OAuth tokens and impersonating admins cannot approve or manage connections, and the approval page refuses to work inside a frame. Each user can connect up to 25 clients.
 
 ## Support
 

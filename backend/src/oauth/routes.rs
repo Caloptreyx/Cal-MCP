@@ -21,9 +21,10 @@ use shared::{
     GetIp, GetState, State,
     models::user::{AuthMethod, GetAuthMethod, GetPermissionManager, GetUser, GetUserImpersonator},
     models::user_activity::GetUserActivityLogger,
-    models::user_session::UserSessionReauthenticationLevel,
     response::{ApiResponse, ApiResponseResult},
 };
+#[cfg(panel_1_3_plus)]
+use shared::models::user_session::UserSessionReauthenticationLevel;
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
 
@@ -396,8 +397,11 @@ async fn decide(
             .ok();
     }
 
-    // Every grant is a panel API key, so the same rights and identity check apply.
+    // Every grant is a panel API key, so the same right applies. Panel 1.3.0 also has an
+    // identity confirmation window, like creating an API key; older panels have no such
+    // check to call, so the approval proceeds directly there.
     permissions.has_user_permission("api-keys.create")?;
+    #[cfg(panel_1_3_plus)]
     permissions
         .require_reauthentication(&state, UserSessionReauthenticationLevel::Any)
         .await?;
