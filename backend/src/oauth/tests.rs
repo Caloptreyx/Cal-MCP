@@ -2,7 +2,7 @@
 //! with PKCE, refresh rotation, replay detection and revocation.
 
 use super::{
-    Scope, Urls,
+    PermissionSelection, Scope, Urls,
     flow::{self, ApproveError, AuthorizeError, AuthorizeRequest, OAuthError},
     gate::challenge,
     params::{self, Params},
@@ -1264,6 +1264,36 @@ fn grant_key_options_deserialize_on_this_panel() {
     assert!(options.admin_permissions.is_empty());
     assert_eq!(options.server_permissions, ["files.read"]);
     assert!(options.expires.is_none());
+}
+
+#[test]
+fn permission_selection_cleans_its_lists_and_uses_camel_case() {
+    let known: std::collections::HashSet<String> = ["a.read", "b.write"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        super::sorted_known(["b.write", "a.read", "b.write", "not.known"].into_iter(), &known),
+        vec!["a.read", "b.write"]
+    );
+
+    let selection = PermissionSelection {
+        user_permissions: vec!["api-keys.create".into()],
+        admin_permissions: Vec::new(),
+        server_permissions: Vec::new(),
+    };
+    let sanitized = selection.sanitize(Scope::Full, true);
+    assert!(sanitized.user_permissions.is_empty());
+
+    let value = serde_json::to_value(PermissionSelection {
+        user_permissions: vec!["servers.read".into()],
+        admin_permissions: Vec::new(),
+        server_permissions: vec!["files.read".into()],
+    })
+    .unwrap();
+    assert_eq!(value["userPermissions"], json!(["servers.read"]));
+    assert_eq!(value["serverPermissions"], json!(["files.read"]));
+    assert!(value.get("adminPermissions").is_some());
 }
 
 #[test]

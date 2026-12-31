@@ -1,4 +1,4 @@
-use super::Scope;
+use super::{PermissionSelection, Scope};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
@@ -51,6 +51,8 @@ pub struct Code {
     pub redirect_uri_explicit: bool,
     pub code_challenge: String,
     pub scope: Scope,
+    /// The specific permissions the user selected; old codes have none.
+    pub permissions: Option<PermissionSelection>,
     pub expires: DateTime<Utc>,
 }
 
@@ -76,6 +78,7 @@ pub struct NewGrant {
     pub client_name: String,
     pub user_uuid: Uuid,
     pub scope: Scope,
+    pub permissions: Option<PermissionSelection>,
     pub resource: String,
     /// The code this grant was exchanged for, remembered for replay detection.
     pub code_digest: String,

@@ -39,13 +39,15 @@ https://your-panel.com/api/client/extensions/dev.caloptreyx.calmcp/mcp
 ### Web connectors (Claude.ai, ChatGPT): OAuth
 
 1. Add the endpoint as a custom connector (Claude: **Settings → Connectors**; ChatGPT: **Settings → Connectors**).
-2. The client opens the panel. Sign in if asked, pick the access and approve. On panel 1.3.0, approving also asks you to confirm it's you first, like creating an API key; the confirmation lasts for the panel's reauthentication window and shows in the sidebar.
+2. The client opens the panel. Sign in if asked, pick an access preset (or **Customize permissions** to tick specific user, server and, with Full access, admin permissions) and approve. On panel 1.3.0, approving also asks you to confirm it's you first, like creating an API key; the confirmation lasts for the panel's reauthentication window and shows in the sidebar.
 
 | Access | Allows |
 | --- | --- |
 | Read only | GET requests and the read tools in the client area; no `/api/admin` |
 | Your servers | Everything in the client area; no `/api/admin` |
 | Full access | Everything your account can do, admin area included (offered to admins only) |
+
+Each preset starts with every permission it allows. **Customize permissions** lets you narrow that to specific user, server and (for admins on Full access) admin permissions; switching the preset resets the list. The key still cannot exceed your own role and the panel's key limits.
 
 Approved clients are listed under **Account → MCP → Connected clients**, where you can disconnect them. On panels older than 1.2.10 the panel does not return to the approval page after signing in, so sign in first and then connect.
 

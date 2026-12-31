@@ -3,7 +3,7 @@
 
 use super::{
     ACCESS_PREFIX, ACCESS_TTL_SECONDS, CODE_PREFIX, CODE_TTL_SECONDS, MAX_GRANTS_PER_USER,
-    REFRESH_PREFIX, REFRESH_TTL_SECONDS, SECRET_PREFIX, Scope, Urls, digest, generate,
+    REFRESH_PREFIX, REFRESH_TTL_SECONDS, SECRET_PREFIX, PermissionSelection, Scope, Urls, digest, generate,
     params::Params,
     store::{
         AuthMethod, Client, Code, CodeOutcome, Grant, NewGrant, RefreshOutcome, Store, Token,
@@ -411,6 +411,19 @@ pub async fn approve(
     scope: Scope,
     now: DateTime<Utc>,
 ) -> Result<String, ApproveError> {
+    approve_with_permissions(store, urls, request, user_uuid, scope, None, now).await
+}
+
+/// Like [`approve`], with the specific permissions the user picked on the consent page.
+pub async fn approve_with_permissions(
+    store: &dyn Store,
+    urls: &Urls,
+    request: &AuthorizeRequest,
+    user_uuid: Uuid,
+    scope: Scope,
+    permissions: Option<PermissionSelection>,
+    now: DateTime<Utc>,
+) -> Result<String, ApproveError> {
     let store_error = |err: anyhow::Error| {
         tracing::error!("Cal MCP OAuth: {err:#}");
         ApproveError::Store("The panel could not save the authorization.".into())
@@ -430,6 +443,7 @@ pub async fn approve(
             redirect_uri_explicit: request.redirect_uri_explicit,
             code_challenge: request.code_challenge.clone(),
             scope,
+            permissions,
             expires: now + Duration::seconds(CODE_TTL_SECONDS),
         })
         .await
@@ -648,6 +662,7 @@ async fn exchange_code(
             client_name: client.name.clone(),
             user_uuid: code.user_uuid,
             scope: code.scope,
+            permissions: code.permissions.clone(),
             resource: urls.resource.clone(),
             code_digest,
             access: access_token,
