@@ -1,6 +1,6 @@
 import { faCheck, faPlug, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Radio } from '@mantine/core';
+import { Divider, Radio } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { httpErrorToHuman } from '@/api/axios.ts';
@@ -105,63 +105,72 @@ export default function ConsentPage() {
       {!request ? (
         !error && !framed && !returnTo && <Spinner.Centered />
       ) : (
-        <div className='max-w-2xl'>
-          <TitleCard
-            title={t('consent.heading', { client: request.clientName })}
-            icon={<FontAwesomeIcon icon={faPlug} />}
-          >
-            <Stack>
-              <Text size='sm'>{t('consent.description', { client: request.clientName })}</Text>
-              <div>
+        <TitleCard
+          title={t('consent.heading', { client: request.clientName })}
+          icon={<FontAwesomeIcon icon={faPlug} />}
+        >
+          <Stack gap='lg'>
+            <div className='grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6 items-start'>
+              <Stack gap='md'>
+                <Text size='sm'>{t('consent.description', { client: request.clientName })}</Text>
+                <div>
+                  <Text size='sm' c='dimmed'>
+                    {t('consent.redirect', { host: request.redirectHost })}
+                  </Text>
+                  <Code block className='whitespace-pre-wrap [overflow-wrap:anywhere]'>
+                    {request.redirectUri}
+                  </Code>
+                </div>
+                {request.loopback && (
+                  <Alert color='yellow' icon={<FontAwesomeIcon icon={faTriangleExclamation} />}>
+                    {t('consent.loopback', {})}
+                  </Alert>
+                )}
+              </Stack>
+              <Stack gap='md'>
+                <Radio.Group
+                  label={t('consent.scope', {})}
+                  value={scope}
+                  onChange={(value) => setScope(value as Scope)}
+                >
+                  <Stack mt='xs' gap='sm'>
+                    {scopes.map((option) => (
+                      <Radio
+                        key={option}
+                        value={option}
+                        label={t(`scopes.${option}.label`, {})}
+                        description={t(`scopes.${option}.description`, {})}
+                      />
+                    ))}
+                  </Stack>
+                </Radio.Group>
                 <Text size='sm' c='dimmed'>
-                  {t('consent.redirect', { host: request.redirectHost })}
+                  {t('consent.apiKey', {})}
                 </Text>
-                <Code block className='whitespace-pre-wrap [overflow-wrap:anywhere]'>
-                  {request.redirectUri}
-                </Code>
-              </div>
-              {request.loopback && (
-                <Alert color='yellow' icon={<FontAwesomeIcon icon={faTriangleExclamation} />}>
-                  {t('consent.loopback', {})}
-                </Alert>
-              )}
-              <Radio.Group label={t('consent.scope', {})} value={scope} onChange={(value) => setScope(value as Scope)}>
-                <Stack mt='xs' gap='sm'>
-                  {scopes.map((option) => (
-                    <Radio
-                      key={option}
-                      value={option}
-                      label={t(`scopes.${option}.label`, {})}
-                      description={t(`scopes.${option}.description`, {})}
-                    />
-                  ))}
-                </Stack>
-              </Radio.Group>
-              <Text size='sm' c='dimmed'>
-                {t('consent.apiKey', {})}
-              </Text>
-              <Group justify='flex-end'>
-                <Button
-                  variant='default'
-                  leftSection={<FontAwesomeIcon icon={faXmark} />}
-                  disabled={submitting !== null}
-                  loading={submitting === 'deny'}
-                  onClick={() => decide(false)}
-                >
-                  {t('consent.deny', {})}
-                </Button>
-                <Button
-                  leftSection={<FontAwesomeIcon icon={faCheck} />}
-                  disabled={submitting !== null}
-                  loading={submitting === 'approve'}
-                  onClick={() => decide(true)}
-                >
-                  {t('consent.approve', {})}
-                </Button>
-              </Group>
-            </Stack>
-          </TitleCard>
-        </div>
+              </Stack>
+            </div>
+            <Divider />
+            <Group justify='flex-end'>
+              <Button
+                variant='default'
+                leftSection={<FontAwesomeIcon icon={faXmark} />}
+                disabled={submitting !== null}
+                loading={submitting === 'deny'}
+                onClick={() => decide(false)}
+              >
+                {t('consent.deny', {})}
+              </Button>
+              <Button
+                leftSection={<FontAwesomeIcon icon={faCheck} />}
+                disabled={submitting !== null}
+                loading={submitting === 'approve'}
+                onClick={() => decide(true)}
+              >
+                {t('consent.approve', {})}
+              </Button>
+            </Group>
+          </Stack>
+        </TitleCard>
       )}
     </AccountContentContainer>
   );
