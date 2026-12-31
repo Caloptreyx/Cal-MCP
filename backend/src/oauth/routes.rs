@@ -21,6 +21,7 @@ use shared::{
     GetIp, GetState, State,
     models::user::{AuthMethod, GetAuthMethod, GetPermissionManager, GetUser, GetUserImpersonator},
     models::user_activity::GetUserActivityLogger,
+    models::user_session::UserSessionReauthenticationLevel,
     response::{ApiResponse, ApiResponseResult},
 };
 use utoipa_axum::router::OpenApiRouter;
@@ -395,8 +396,11 @@ async fn decide(
             .ok();
     }
 
-    // Every grant is a panel API key, so the same right applies.
+    // Every grant is a panel API key, so the same rights and identity check apply.
     permissions.has_user_permission("api-keys.create")?;
+    permissions
+        .require_reauthentication(&state, UserSessionReauthenticationLevel::Any)
+        .await?;
 
     let scope = decision.scope.unwrap_or(request.requested);
     let redirect = match flow::approve(&store, &urls, &request, user.uuid, scope, chrono::Utc::now())
