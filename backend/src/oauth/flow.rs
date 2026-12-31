@@ -403,6 +403,7 @@ pub enum ApproveError {
 }
 
 /// Issues a single-use authorization code for an approved request and returns the redirect.
+#[allow(dead_code)]
 pub async fn approve(
     store: &dyn Store,
     urls: &Urls,
